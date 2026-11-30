@@ -1,5 +1,6 @@
 import random
 import time
+import sys
 from rich.live import Live
 from rich.text import Text
 from rich.panel import Panel
