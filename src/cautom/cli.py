@@ -1,7 +1,12 @@
 import random
 import time
 import sys
-import termios
+
+try:
+    import termios
+except ImportError:
+    termios = None
+
 from rich.live import Live
 from rich.text import Text
 from rich.panel import Panel
@@ -19,27 +24,66 @@ parser.add_argument("--customrules", help="Specify custom game rules (B##/S##)",
 parser.add_argument('--customcolors', help='Specify custom colours for living and dead cells', type=str)
 parser.add_argument('--randomcolors', action='store_true', help='Make alive cells generate with random colors')
 parser.add_argument('--age', action='store_true', help='Darken colours of cells as they get older')
-_saved_settings = None
+
 args=parser.parse_args()
+
+_saved_settings = None
+_terminal_fd = None
 
 
 def save_terminal_settings():
-    global _saved_settings
-    fd = sys.stdin.fileno()
-    _saved_settings = termios.tcgetattr(fd)
+    global _saved_settings, _terminal_fd
+
+    if termios is None:
+        return
+
+    try:
+        if not sys.stdin.isatty():
+            return
+
+        _terminal_fd = sys.stdin.fileno()
+        _saved_settings = termios.tcgetattr(_terminal_fd)
+
+    except (OSError, ValueError, termios.error):
+        _saved_settings = None
+        _terminal_fd = None
+
     return _saved_settings
 
-def restore_terminal_settings():
-    global _saved_settings
-    if _saved_settings:
-        fd = sys.stdin.fileno()
-        termios.tcsetattr(fd, termios.TCSADRAIN, _saved_settings)
 
 def disable_echo():
-    fd = sys.stdin.fileno()
-    new_attr = termios.tcgetattr(fd)
-    new_attr[3] = new_attr[3] & ~termios.ECHO 
-    termios.tcsetattr(fd, termios.TCSANOW, new_attr)
+    if termios is None or _saved_settings is None:
+        return
+
+    try:
+        new_attr = termios.tcgetattr(_terminal_fd)
+        new_attr[3] &= ~termios.ECHO
+        termios.tcsetattr(_terminal_fd, termios.TCSANOW, new_attr)
+
+    except (OSError, ValueError, termios.error):
+        pass
+
+
+def restore_terminal_settings():
+    global _saved_settings, _terminal_fd
+
+    if termios is None or _saved_settings is None:
+        return
+
+    try:
+        termios.tcsetattr(
+            _terminal_fd,
+            termios.TCSADRAIN,
+            _saved_settings
+        )
+
+    except (OSError, ValueError, termios.error):
+        pass
+
+    finally:
+        _saved_settings = None
+        _terminal_fd = None
+
 
 def init_grid(seed):
     columns = console.size.width - 4
@@ -143,23 +187,31 @@ def main():
     disable_echo()
 
     try:
-        with Live(render_grid(grid, alive_colours, dead_colours), refresh_per_second=20, screen=True) as live:
+        with Live(
+            render_grid(grid, alive_colours, dead_colours),
+            refresh_per_second=20,
+            screen=True
+        ) as live:
+
             while True:
                 time.sleep(0.2)
+
                 grid = update_array(grid, rows, columns, birth, survive)
+
                 live.update(render_grid(grid, alive_colours, dead_colours))
-                alive = 0
-                for row in grid:
-                    for cell in row:
-                        if cell:
-                            alive += 1
+
+                alive = sum(cell != 0 for row in grid for cell in row)
+
                 if alive <= 1 and args.infinite:
                     rows, columns, grid, birth, survive, alive_colours, dead_colours = init_grid(True)
                     time.sleep(1)
+
     except KeyboardInterrupt:
         pass
+
     finally:
         restore_terminal_settings()
+
 
 if __name__ == '__main__':
     main()
