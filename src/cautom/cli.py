@@ -1,6 +1,12 @@
 import random
 import time
 import sys
+
+try:
+    import termios
+except ImportError:
+    termios = None
+
 from rich.live import Live
 from rich.text import Text
 from rich.panel import Panel
@@ -21,7 +27,62 @@ parser.add_argument('--age', action='store_true', help='Darken colours of cells 
 
 args=parser.parse_args()
 
+_saved_settings = None
+_terminal_fd = None
 
+
+def save_terminal_settings():
+    global _saved_settings, _terminal_fd
+
+    if termios is None:
+        return
+
+    try:
+        if not sys.stdin.isatty():
+            return
+
+        _terminal_fd = sys.stdin.fileno()
+        _saved_settings = termios.tcgetattr(_terminal_fd)
+
+    except (OSError, ValueError, termios.error):
+        _saved_settings = None
+        _terminal_fd = None
+
+    return _saved_settings
+
+
+def disable_echo():
+    if termios is None or _saved_settings is None:
+        return
+
+    try:
+        new_attr = termios.tcgetattr(_terminal_fd)
+        new_attr[3] &= ~termios.ECHO
+        termios.tcsetattr(_terminal_fd, termios.TCSANOW, new_attr)
+
+    except (OSError, ValueError, termios.error):
+        pass
+
+
+def restore_terminal_settings():
+    global _saved_settings, _terminal_fd
+
+    if termios is None or _saved_settings is None:
+        return
+
+    try:
+        termios.tcsetattr(
+            _terminal_fd,
+            termios.TCSADRAIN,
+            _saved_settings
+        )
+
+    except (OSError, ValueError, termios.error):
+        pass
+
+    finally:
+        _saved_settings = None
+        _terminal_fd = None
 
 
 def init_grid(seed):
@@ -122,6 +183,9 @@ def render_grid(grid, alive_colours, dead_colours):
 def main():
     rows, columns, grid, birth, survive, alive_colours, dead_colours = init_grid(None)
 
+    save_terminal_settings()
+    disable_echo()
+
     try:
         with Live(
             render_grid(grid, alive_colours, dead_colours),
@@ -144,6 +208,9 @@ def main():
 
     except KeyboardInterrupt:
         pass
+
+    finally:
+        restore_terminal_settings()
 
 
 if __name__ == '__main__':
