@@ -28,6 +28,8 @@ parser.add_argument('--customcolors', help='Specify custom colours for living an
 parser.add_argument('--randomcolors', action='store_true', help='Make alive cells generate with random colors')
 parser.add_argument('--age', action='store_true', help='Darken colours of cells as they get older')
 parser.add_argument("--library", action="store_true", help="Open the interactive pattern preset library")
+parser.add_argument("--boundary", choices=["dead", "wrap"], default="dead", help="Set boundary behaviour: dead (default) or wrap")
+
 
 args=parser.parse_args()
 
@@ -207,8 +209,15 @@ def init_grid(seed, preset=None):
     random.seed(random_seed)
 
     if preset is None:
-        for y in range(1, columns-1):
-            for x in range(1, rows-1):
+        if args.boundary == "wrap":
+            x_range = range(rows)
+            y_range = range(columns)
+        else:
+            x_range = range(1, rows-1)
+            y_range = range(1, columns-1)
+
+        for x in x_range:
+            for y in y_range:
                 state = random.randint(1, 100)
                 if state <= living_probability:
                     grid[x][y] = 1
@@ -242,28 +251,50 @@ def init_grid(seed, preset=None):
     return rows, columns, grid, birth, survive, alive_colour, dead_colour
 
 
-def sum_surrounding(grid, x, y):
-    neighbours = (
-        grid[x+1][y],
-        grid[x-1][y],
-        grid[x][y+1],
-        grid[x][y-1],
-        grid[x+1][y+1],
-        grid[x+1][y-1],
-        grid[x-1][y+1],
-        grid[x-1][y-1]
-    )
+def sum_surrounding(grid, x, y, boundary="dead"):
+    rows = len(grid)
+    columns = len(grid[0])
+
+    if boundary == "wrap":
+        neighbours = (
+            grid[(x + 1) % rows][y],
+            grid[(x - 1) % rows][y],
+            grid[x][(y + 1) % columns],
+            grid[x][(y - 1) % columns],
+            grid[(x + 1) % rows][(y + 1) % columns],
+            grid[(x + 1) % rows][(y - 1) % columns],
+            grid[(x - 1) % rows][(y + 1) % columns],
+            grid[(x - 1) % rows][(y - 1) % columns]
+        )
+    else:
+        neighbours = (
+            grid[x+1][y],
+            grid[x-1][y],
+            grid[x][y+1],
+            grid[x][y-1],
+            grid[x+1][y+1],
+            grid[x+1][y-1],
+            grid[x-1][y+1],
+            grid[x-1][y-1]
+        )
 
     return sum(cell != 0 for cell in neighbours)
 
 
-def update_array(grid, rows, columns, birth, survive):
+def update_array(grid, rows, columns, birth, survive, boundary="dead"):
     new_grid = [row[:] for row in grid]
 
-    for x in range(1, rows-1):
-        for y in range(1, columns-1):
+    if boundary == "wrap":
+        x_range = range(rows)
+        y_range = range(columns)
+    else:
+        x_range = range(1, rows-1)
+        y_range = range(1, columns-1)
 
-            neighbours = sum_surrounding(grid, x, y)
+    for x in x_range:
+        for y in y_range:
+
+            neighbours = sum_surrounding(grid, x, y, boundary)
 
             if grid[x][y] == 0 and neighbours in birth:
                 new_grid[x][y] = 1
@@ -315,14 +346,14 @@ def main():
             while True:
                 time.sleep(0.2)
 
-                grid = update_array(grid, rows, columns, birth, survive)
+                grid = update_array(grid, rows, columns, birth, survive, args.boundary)
 
                 live.update(render_grid(grid, alive_colours, dead_colours))
 
                 alive = sum(cell != 0 for row in grid for cell in row)
 
                 if alive <= 1 and args.infinite:
-                    rows, columns, grid, birth, survive, alive_colours, dead_colours = init_grid(True)
+                    rows, columns, grid, birth, survive, alive_colours, dead_colours = init_grid(True, preset)
                     time.sleep(1)
 
     except KeyboardInterrupt:
