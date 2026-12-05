@@ -192,37 +192,34 @@ def place_preset(grid, preset):
             if cell == "O":
                 grid[start_row + row_index][start_column + column_index] = 1
 
+def get_random_seed(seed):
+    if args.seed and seed is not None:
+        return args.seed
+    return random.randint(0, 10000000000000)
 
-def init_grid(seed, preset=None):
-    columns = max((console.size.width - 4) // 2, 3)
-    rows = max(console.size.height - 4, 3)
-    if args.seed and seed != None: 
-        random_seed = args.seed
-    else:
-        random_seed = random.randint(0, 10000000000000)
-    if args.prob: 
-        living_probability = args.prob
-    else:
-        living_probability = random.randint(35, 65)
-    print (random_seed)
-    grid = [[0 for _ in range(columns)] for _ in range(rows)]
-    random.seed(random_seed)
 
-    if preset is None:
-        if args.boundary == "wrap":
-            x_range = range(rows)
-            y_range = range(columns)
-        else:
-            x_range = range(1, rows-1)
-            y_range = range(1, columns-1)
+def get_living_probability():
+    if args.prob:
+        return args.prob
+    return random.randint(35, 65)
 
-        for x in x_range:
-            for y in y_range:
-                state = random.randint(1, 100)
-                if state <= living_probability:
-                    grid[x][y] = 1
+
+def populate_random_grid(grid, rows, columns, living_probability):
+    if args.boundary == "wrap":
+        x_range = range(rows)
+        y_range = range(columns)
     else:
-        place_preset(grid, preset)
+        x_range = range(1, rows-1)
+        y_range = range(1, columns-1)
+
+    for x in x_range:
+        for y in y_range:
+            state = random.randint(1, 100)
+            if state <= living_probability:
+                grid[x][y] = 1
+
+
+def get_rules():
     birth = [3]
     survive = [2, 3]
 
@@ -234,13 +231,28 @@ def init_grid(seed, preset=None):
         except Exception:
             print("Invalid custom rule format. Use B##/S## (example: B3/S23)")
             sys.exit(1)
+
+    return birth, survive
+
+
+def get_colours():
     if args.customcolors:
         try:
-            colours_raw=args.customcolors.upper().split('/D')
+            colours_raw = args.customcolors.upper().split('/D')
             alive_colour_str = colours_raw[0][1:]
             dead_colour_str = colours_raw[1]
-            alive_colour = [int(alive_colour_str[0:3]), int(alive_colour_str[3:6]), int(alive_colour_str[6:9])]
-            dead_colour = [int(dead_colour_str[0:3]), int(dead_colour_str[3:6]), int(dead_colour_str[6:9])]
+
+            alive_colour = [
+                int(alive_colour_str[0:3]),
+                int(alive_colour_str[3:6]),
+                int(alive_colour_str[6:9])
+            ]
+
+            dead_colour = [
+                int(dead_colour_str[0:3]),
+                int(dead_colour_str[3:6]),
+                int(dead_colour_str[6:9])
+            ]
 
         except Exception:
             print("Invalid custom rule format. Use ARRRGGGBBB/DRRRGGGBBB")
@@ -248,6 +260,30 @@ def init_grid(seed, preset=None):
     else:
         alive_colour = [0, 84, 81]
         dead_colour = [140, 3, 3]
+
+    return alive_colour, dead_colour
+
+
+def init_grid(seed, preset=None):
+    columns = max((console.size.width - 4) // 2, 3)
+    rows = max(console.size.height - 4, 3)
+
+    random_seed = get_random_seed(seed)
+    living_probability = get_living_probability()
+
+    print(random_seed)
+    random.seed(random_seed)
+
+    grid = [[0 for _ in range(columns)] for _ in range(rows)]
+
+    if preset is None:
+        populate_random_grid(grid, rows, columns, living_probability)
+    else:
+        place_preset(grid, preset)
+
+    birth, survive = get_rules()
+    alive_colour, dead_colour = get_colours()
+
     return rows, columns, grid, birth, survive, alive_colour, dead_colour
 
 
